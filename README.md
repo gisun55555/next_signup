@@ -1,36 +1,125 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Story Signup
 
-## Getting Started
+Next.js로 구현한 3단계 회원가입 시스템입니다.
 
-First, run the development server:
+## 목차
+
+- [실행 방법](#실행-방법)
+- [기술 스택](#기술-스택)
+- [프로젝트 구조](#프로젝트-구조)
+- [주요 기능](#주요-기능)
+- [개발 과정에서 만난 이슈들](#개발-과정에서-만난-이슈들)
+
+## 실행 방법
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+# 의존성 설치
+pnpm install
+
+# 개발 서버 실행
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+브라우저에서 http://localhost:3000 으로 접속하면 됩니다.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 기술 스택
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Next.js 15
+- App Router로 파일 기반 라우팅 사용
+- 정적 페이지 생성으로 로딩 속도 개선
+- TypeScript 지원
 
-## Learn More
+### React Hook Form + Zod
+- 폼 성능 최적화 (불필요한 리렌더링 방지)
+- 실시간 검증과 즉각적인 피드백
+- 타입 안전한 스키마 검증
 
-To learn more about Next.js, take a look at the following resources:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Shadcn/ui
+- Radix UI 기반의 접근성 준수 컴포넌트
+- 필요한 컴포넌트만 설치하여 번들 사이즈 최적화
+- 일관된 디자인 시스템
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### 기타
+- **TypeScript**: 타입 안전성과 개발 생산성
+- **pnpm**: 빠른 의존성 설치와 디스크 효율성
 
-## Deploy on Vercel
+## 프로젝트 구조
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+@shared 폴더로 모든 공통 로직을 중앙화했습니다.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+shared/
+├── components/     # UI 컴포넌트
+├── constants/      # 상수
+├── hooks/          # 커스텀 훅
+├── types/          # 타입 정의
+├── utils/          # 유틸리티
+└── validations/    # 검증 스키마
+```
+
+### 상태 관리
+폼 데이터는 메모리에서만 관리하고, 인증 상태만 로컬스토리지에 저장합니다.
+
+
+## 주요 기능
+
+### 1. **3단계 점진적 회원가입**
+- **1단계**: 기본 정보 입력 (아이디, 비밀번호, 이메일, 전화번호)
+- **2단계**: 개인 정보 입력 (생년월일, 성별, 닉네임, 약관 동의)
+- **3단계**: SNS 계정 연결
+
+### 2. **실시간 검증 시스템**
+- 아이디 중복 확인 API 연동
+- 즉각적인 입력 검증 피드백
+- 단계별 진행률 표시
+
+### 폼 상태 관리 방식 변경
+
+#### 초기 접근: 로컬스토리지 기반 상태 관리
+처음에는 사용자 편의성을 위해 폼 데이터를 로컬스토리지에 저장하여 새로고침 시에도 입력 내용이 유지되도록 했습니다.
+
+```typescript
+// 초기 구현
+const [formState, setFormState] = useState(() => {
+  const saved = localStorage.getItem('signupFormData');
+  return saved ? JSON.parse(saved) : defaultState;
+});
+```
+
+#### 문제점 발견
+1. **currentStep 유지 문제**: 새로고침 시 사용자가 갑자기 2~3단계에서 시작해서 혼란스러움
+2. **데이터 정리 타이밍**: 회원가입 완료 후에도 폼 데이터가 계속 남아있어서 언제 지워야 할지 애매함
+3. **부분 저장 문제**: 중간에 나가거나 오류 발생 시 일부만 저장된 데이터를 어떻게 처리할지 복잡함
+4. **상태 동기화**: 폼 진행 상태와 실제 입력 데이터 간의 불일치 상황들이 계속 생김
+
+#### 최종 결정: 메모리 기반 + 선택적 영속화
+결국 간단하고 안전한 방향으로 변경했습니다.
+
+```typescript
+// 최종 구현
+const useSignupForm = () => {
+  // 폼 데이터: 메모리에서만 관리
+  const [formState, setFormState] = useState({
+    currentStep: 1, // 항상 1단계부터 시작
+    step1Data: {},
+    step2Data: {},
+    step3Data: {},
+    isSubmitting: false,
+  });
+
+  // 인증 상태만 로컬스토리지에 저장
+  const saveAuthState = (authData) => {
+    storage.setAuthState(authData);
+    storage.setUserData(authData.user);
+  };
+};
+```
+
+#### 이렇게 변경한 이유
+1. **UX 일관성**: 항상 1단계부터 시작하여 사용자가 혼란스럽지 않음
+2. **데이터 관리 단순화**: 회원가입 중인 임시 데이터와 로그인 후 유지할 데이터를 명확히 분리
+3. **예외 처리 간소화**: 중간에 나가거나 오류가 나도 별도 정리 로직이 필요 없음
+4. **개발 복잡도 감소**: 로컬스토리지 동기화, 데이터 정합성 체크 등의 복잡한 로직 제거
+
+결국 사용자가 입력 내용을 잃는 것보다, 간단하고 예측 가능한 플로우가 더 중요하다고 판단했습니다.
